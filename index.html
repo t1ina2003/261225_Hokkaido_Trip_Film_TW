@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>北海道冬季路線｜我的旅程影片模板</title>
+<meta name="description" content="照著衛星地圖走北海道冬季路線，沿途把照片填進挖空的畫面，最後一鍵輸出成你的旅程影片。">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+<style>
+:root{--cyan:#19b8d6;--gold:#ffd34d;--ink:#0b1420;--panel:#101c2b;--line:rgba(255,255,255,.14);--txt:#f2f7fb;--mut:#9fb4c6}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{margin:0;background:#060d16;color:var(--txt);font-family:"Noto Sans TC",system-ui,sans-serif;padding-bottom:92px}
+.wrap{max-width:560px;margin:0 auto}
+/* ---------- stage ---------- */
+#stageWrap{position:relative;height:min(72dvh,640px);min-height:480px;overflow:hidden;background:#0a1622}
+#stageWrap.cinema{position:fixed;inset:0;height:100dvh;z-index:60}
+#map{position:absolute;inset:0;z-index:0;background:#0a1622}
+.leaflet-container{font-family:inherit}
+#snow{position:absolute;inset:0;z-index:5;pointer-events:none}
+#chapters{position:absolute;top:0;left:0;right:0;z-index:8;display:flex;background:rgba(70,80,90,.85);backdrop-filter:blur(4px);font-size:11px;font-weight:700}
+#chapters span{flex:1;text-align:center;padding:7px 1px;color:#dfe7ee;white-space:nowrap;overflow:hidden;transition:background .4s}
+#chapters span.on{background:var(--cyan);color:#fff}
+#chapters span.done{color:#bfe9f4}
+#storyBar{position:absolute;top:30px;left:10px;right:10px;height:3px;background:rgba(255,255,255,.25);border-radius:2px;z-index:8;display:none}
+#storyFill{height:100%;width:0;background:#fff;border-radius:2px}
+#stageWrap.cinema #storyBar{display:block}
+#heroTitle{position:absolute;z-index:6;left:0;right:0;top:16%;text-align:center;pointer-events:none;text-shadow:0 3px 18px rgba(0,0,0,.75);transition:opacity .5s}
+#heroTitle .big{font-family:"Noto Serif TC",serif;font-weight:900;font-size:64px;letter-spacing:.12em;line-height:1.05}
+#heroTitle .big b{color:#7fe3f7;font-weight:900}
+#heroTitle .sub{font-size:17px;letter-spacing:.5em;margin-top:6px;font-weight:700}
+#heroTitle .en{font-size:13px;letter-spacing:.35em;color:#cfe3ef;margin-top:4px}
+#distCard{position:absolute;z-index:6;left:50%;transform:translateX(-50%);bottom:96px;background:rgba(8,18,30,.78);border:1px solid var(--line);border-radius:14px;padding:10px 16px;font-size:13px;line-height:1.9;backdrop-filter:blur(6px);transition:opacity .5s;white-space:nowrap}
+#distCard b{color:var(--gold);font-size:15px}
+#photoCard{position:absolute;z-index:7;left:50%;top:52%;transform:translate(-50%,-54%);width:min(74%,340px);aspect-ratio:4/4.7;background:#fff;padding:8px;border-radius:6px;box-shadow:0 18px 50px rgba(0,0,0,.55);cursor:pointer;transition:opacity .45s,transform .45s}
+#photoCard.hide{opacity:0;pointer-events:none;transform:translate(-50%,-46%) scale(.94)}
+#photoCard .ph{width:100%;height:100%;border-radius:3px;overflow:hidden;position:relative;background:#16283c}
+#photoCard img{width:100%;height:100%;object-fit:cover;display:block}
+#photoCard.filled img{animation:kenburns 7s ease-in-out infinite alternate}
+@keyframes kenburns{from{transform:scale(1)}to{transform:scale(1.09) translateY(-1.5%)}}
+.hollow{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px dashed rgba(255,255,255,.55);border-radius:3px;color:#eaf4fb;text-align:center;padding:16px;background:linear-gradient(160deg,rgba(25,184,214,.16),rgba(10,22,38,.35))}
+.hollow svg{width:44px;height:44px;opacity:.92}
+.hollow .t1{font-weight:900;font-size:17px;letter-spacing:.08em}
+.hollow .t2{font-size:12.5px;color:#c9dcea;line-height:1.6}
+#doneBadge{position:absolute;top:-12px;right:-12px;z-index:2;width:34px;height:34px;border-radius:50%;background:#22c55e;color:#fff;display:none;align-items:center;justify-content:center;font-size:19px;font-weight:900;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#photoCard.isdone #doneBadge{display:flex}
+#subtitle{position:absolute;z-index:8;left:50%;transform:translateX(-50%);bottom:64px;max-width:92%;text-align:center;pointer-events:none;transition:opacity .4s}
+#subtitle .zh{display:inline-block;background:rgba(0,0,0,.62);padding:4px 14px;border-radius:6px;font-size:19px;font-weight:700;letter-spacing:.04em}
+#subtitle .en{display:block;margin-top:3px;font-size:12px;color:#e6f0f7;text-shadow:0 1px 6px #000}
+#sceneTag{position:absolute;z-index:8;left:12px;top:42px;background:rgba(8,18,30,.75);border:1px solid var(--line);border-radius:10px;padding:5px 10px;font-size:12px;font-weight:700}
+#sceneTag b{color:var(--cyan)}
+.navBtn{position:absolute;z-index:9;top:50%;transform:translateY(-50%);width:40px;height:64px;border:none;border-radius:12px;background:rgba(8,18,30,.55);color:#fff;font-size:22px;cursor:pointer;backdrop-filter:blur(4px)}
+#prevBtn{left:8px}#nextBtn{right:8px}
+#exitCinema{position:absolute;z-index:10;top:44px;right:12px;display:none;border:none;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;padding:8px 16px;font-weight:700;cursor:pointer}
+#stageWrap.cinema #exitCinema{display:block}
+.tapZone{position:absolute;top:34px;bottom:110px;width:22%;z-index:6;display:none}
+#stageWrap.cinema .tapZone{display:block}
+#tapL{left:0}#tapR{right:0}
+.leaflet-control-attribution{font-size:9px!important;background:rgba(255,255,255,.55)!important}
+.cityLabel{background:rgba(8,18,30,.82)!important;border:1px solid rgba(255,255,255,.5)!important;color:#fff!important;font-weight:700;font-size:12px;border-radius:6px;box-shadow:none}
+.cityLabel:before{display:none}
+/* ---------- info / progress ---------- */
+#info{background:var(--panel);border-bottom:1px solid var(--line);padding:14px 16px 16px}
+#infoTop{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+#infoDay{background:var(--cyan);color:#fff;font-weight:900;border-radius:8px;padding:2px 10px;font-size:13px}
+#infoTime{color:var(--gold);font-weight:700;font-size:13px}
+#infoTitle{font-family:"Noto Serif TC",serif;font-size:23px;font-weight:900}
+#infoTip{color:#cfe0ee;font-size:14px;line-height:1.75;margin:8px 0 4px}
+#infoShot{color:var(--mut);font-size:12.5px}
+#capRow{display:flex;gap:8px;margin-top:12px}
+#capInput{flex:1;background:#0a1626;border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:10px 12px;font-size:14px;font-family:inherit}
+.btn{border:none;border-radius:12px;padding:11px 16px;font-weight:900;font-size:14px;cursor:pointer;font-family:inherit}
+.btn.primary{background:var(--cyan);color:#fff}
+.btn.gold{background:var(--gold);color:#3a2c00}
+.btn.ghost{background:#1a2c42;color:#dbe9f4;border:1px solid var(--line)}
+.btn:active{transform:scale(.97)}
+#infoBtns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+#infoBtns .btn{flex:1;white-space:nowrap;padding:11px 6px}
+#progressBox{padding:16px}
+#progressBox .row{display:flex;justify-content:space-between;align-items:baseline}
+#progressBox h2{margin:0;font-size:17px}
+#progText{color:var(--cyan);font-weight:900}
+#progTrack{height:10px;background:#1a2c42;border-radius:6px;margin-top:10px;overflow:hidden}
+#progFill{height:100%;width:0;background:linear-gradient(90deg,var(--cyan),#7fe3f7);border-radius:6px;transition:width .5s}
+#progHint{color:var(--mut);font-size:12.5px;margin-top:8px;line-height:1.7}
+#filters{display:flex;gap:8px;padding:2px 16px 12px;overflow-x:auto;scrollbar-width:none}
+#filters::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:#13233a;color:#cfe0ee;border-radius:999px;padding:8px 15px;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit}
+.chip.on{background:var(--cyan);color:#fff;border-color:var(--cyan)}
+.dayHead{padding:14px 16px 6px;font-family:"Noto Serif TC",serif;font-weight:900;font-size:18px}
+.dayHead small{color:var(--mut);font-family:"Noto Sans TC";font-weight:500;font-size:12.5px;margin-left:8px}
+.sceneRow{display:flex;gap:12px;align-items:center;margin:8px 12px;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:16px;cursor:pointer}
+.sceneRow.cur{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)}
+.thumb{flex:none;width:58px;height:72px;border-radius:10px;overflow:hidden;position:relative;background:#16283c;border:2px dashed rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;color:#bcd6e8;font-size:20px}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.thumb.has{border-style:solid;border-color:rgba(255,255,255,.25)}
+.sceneRow .mid{flex:1;min-width:0}
+.sceneRow .tt{font-weight:900;font-size:15px}
+.sceneRow .ss{color:var(--mut);font-size:12.5px;margin-top:2px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sceneRow .tm{color:var(--gold);font-size:12px;font-weight:700}
+.checkBtn{flex:none;width:42px;height:42px;border-radius:50%;border:2px solid var(--line);background:transparent;color:transparent;font-size:20px;font-weight:900;cursor:pointer}
+.checkBtn.on{background:#22c55e;border-color:#22c55e;color:#fff}
+footer{padding:22px 18px 8px;color:var(--mut);font-size:12px;line-height:1.8;text-align:center}
+#actionBar{position:fixed;left:0;right:0;bottom:0;z-index:50;background:rgba(8,17,29,.92);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+#actionBar .inner{max-width:560px;margin:0 auto;display:flex;gap:8px}
+#actionBar .btn{flex:1;padding:14px 4px;font-size:15px;border-radius:14px}
+/* ---------- modal ---------- */
+.modal{position:fixed;inset:0;z-index:80;background:rgba(3,8,15,.82);display:none;align-items:flex-end;justify-content:center}
+.modal.open{display:flex}
+.sheet{background:#0e1b2c;border:1px solid var(--line);border-radius:22px 22px 0 0;width:100%;max-width:560px;max-height:92dvh;overflow:auto;padding:20px 18px calc(18px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 4px;font-size:19px}
+.sheet p{color:var(--mut);font-size:13px;line-height:1.7;margin:6px 0}
+.field{margin-top:14px}
+.field label{display:block;font-size:13px;font-weight:700;color:#cfe0ee;margin-bottom:7px}
+.field input[type=text]{width:100%;background:#0a1626;border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:11px 12px;font-size:15px;font-family:inherit}
+.seg{display:flex;gap:8px}
+.seg button{flex:1;border:1px solid var(--line);background:#13233a;color:#cfe0ee;border-radius:12px;padding:11px 4px;font-weight:700;font-size:13.5px;cursor:pointer;font-family:inherit}
+.seg button.on{background:var(--cyan);color:#fff;border-color:var(--cyan)}
+#exportCanvas{width:min(46vw,240px);aspect-ratio:9/16;background:#000;border-radius:14px;display:block;margin:14px auto 6px}
+#exportProg{height:8px;background:#1a2c42;border-radius:5px;overflow:hidden;margin-top:12px;display:none}
+#exportProgFill{height:100%;width:0;background:var(--gold)}
+#resultVideo{width:min(46vw,240px);aspect-ratio:9/16;background:#000;border-radius:14px;display:none;margin:14px auto 6px}
+.sheetBtns{display:flex;gap:8px;margin-top:16px}
+.sheetBtns .btn{flex:1;padding:14px 4px}
+#toast{position:fixed;left:50%;bottom:104px;transform:translateX(-50%) translateY(20px);z-index:99;background:rgba(10,24,40,.95);border:1px solid var(--line);color:#fff;padding:11px 18px;border-radius:999px;font-size:13.5px;font-weight:700;opacity:0;pointer-events:none;transition:.3s;max-width:92vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%)}
+@media(min-width:700px){#stageWrap{height:640px;border-radius:0 0 22px 22px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="stageWrap">
+    <div id="map"></div>
+    <canvas id="snow"></canvas>
+    <div id="chapters"></div>
+    <div id="storyBar"><div id="storyFill"></div></div>
+    <button id="exitCinema">✕ 結束播放</button>
+    <div id="heroTitle">
+      <div class="big"><b>北</b>海道</div>
+      <div class="sub">冬季路線指南</div>
+      <div class="en">HOKKAIDO WINTER ROUTE</div>
+    </div>
+    <div id="distCard">
+      札幌 → 旭川 <b>140km・2.5h</b><br>
+      札幌 → 小樽 <b>35km・0.5h</b>　札幌 → 登別 <b>100km・1.5h</b><br>
+      登別 → 洞爺湖 <b>60km・1h</b>
+    </div>
+    <div id="photoCard" class="hide">
+      <div id="doneBadge">✓</div>
+      <div class="ph" id="photoInner"></div>
+    </div>
+    <div id="sceneTag"></div>
+    <div id="subtitle"><span class="zh" id="subZh"></span><span class="en" id="subEn"></span></div>
+    <button class="navBtn" id="prevBtn" aria-label="上一站">‹</button>
+    <button class="navBtn" id="nextBtn" aria-label="下一站">›</button>
+    <div class="tapZone" id="tapL"></div><div class="tapZone" id="tapR"></div>
+  </div>
+
+  <section id="info">
+    <div id="infoTop"><span id="infoDay">引言</span><span id="infoTime"></span><span id="infoTitle">北海道冬季路線</span></div>
+    <p id="infoTip"></p>
+    <div id="infoShot"></div>
+    <div id="capRow" style="display:none">
+      <input id="capInput" type="text" maxlength="40" placeholder="這一站的字幕（會進影片）">
+      <button class="btn ghost" id="capSave">存字幕</button>
+    </div>
+    <div id="infoBtns">
+      <button class="btn primary" id="uploadBtn">📷 放入我的照片</button>
+      <button class="btn ghost" id="doneBtn">✓ 標記完成</button>
+      <button class="btn ghost" id="navBtn">🧭 導航去這裡</button>
+    </div>
+  </section>
+
+  <section id="progressBox">
+    <div class="row"><h2>旅程進度</h2><span id="progText"></span></div>
+    <div id="progTrack"><div id="progFill"></div></div>
+    <div id="progHint">照著地圖一站一站走，到了就把照片填進挖空的畫面。照片只存在你這支手機的瀏覽器裡，不會上傳。全部走完（或隨時）按下方「製作影片」，就能輸出跟參考影片同款運鏡的直式影片。</div>
+  </section>
+
+  <div id="filters"></div>
+  <main id="sceneList"></main>
+  <footer>路線與字幕改編自你提供的參考影片，照片位置全部挖空等你填。<br>衛星圖 © Esri, Maxar, Earthstar Geographics｜地圖 © OpenStreetMap contributors</footer>
+</div>
+
+<div id="actionBar"><div class="inner">
+  <button class="btn ghost" id="playBtn">▶ 播放旅程</button>
+  <button class="btn gold" id="makeBtn">🎬 製作影片</button>
+  <button class="btn ghost" id="shareBtn">↗ 分享進度</button>
+</div></div>
+
+<div class="modal" id="exportModal">
+  <div class="sheet">
+    <h3>🎬 製作我的旅程影片</h3>
+    <p>衛星地圖運鏡＋照片卡＋字幕＋章節條，配上即時生成的雪夜鋼琴配樂，在你的手機上直接算出直式影片（540×960）。</p>
+    <div class="field"><label>影片標題</label><input type="text" id="filmTitle" maxlength="24"></div>
+    <div class="field"><label>片尾署名（可留空）</label><input type="text" id="filmName" maxlength="20" placeholder="例：佐軒與佳怡的北海道"></div>
+    <div class="field"><label>用哪些站點</label>
+      <div class="seg" id="scopeSeg">
+        <button data-v="filled" class="on">只用已放入照片的站</button>
+        <button data-v="all">全部站點（含空框）</button>
+      </div></div>
+    <div class="field"><label>每站停留</label>
+      <div class="seg" id="durSeg">
+        <button data-v="1.4">快速 1.4 秒</button>
+        <button data-v="2" class="on">標準 2 秒</button>
+        <button data-v="2.8">沉浸 2.8 秒</button>
+      </div></div>
+    <div class="field"><label>配樂</label>
+      <div class="seg" id="musicSeg">
+        <button data-v="1" class="on">雪夜鋼琴（原創生成）</button>
+        <button data-v="0">無配樂</button>
+      </div></div>
+    <canvas id="exportCanvas" width="540" height="960"></canvas>
+    <video id="resultVideo" controls playsinline></video>
+    <div id="exportProg"><div id="exportProgFill"></div></div>
+    <p id="exportMsg"></p>
+    <div class="sheetBtns">
+      <button class="btn ghost" id="exportClose">關閉</button>
+      <button class="btn gold" id="exportStart">開始製作</button>
+      <button class="btn primary" id="exportShare" style="display:none">分享／儲存影片</button>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+<input type="file" id="fileInput" accept="image/*" style="display:none">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+/* ================= 資料：照參考影片拆的 39 個挖空站點 =================
+   [id, day, chapter, time, title, subtitle, en, lat, lng, zoom, tip, shotHint] */
+const CHAPTERS=["引言","札幌","市區遊","旭川·美瑛·富良野","小樽","登別·洞爺湖","札幌"];
+const DAYS={1:"第一天｜落地札幌，先休息",2:"第二天｜札幌市區慢慢逛",3:"第三天｜旭川・美瑛・富良野（最滿的一天）",4:"第四天｜小樽",5:"第五天｜往南：登別・洞爺湖",6:"第六天｜睡到自然醒，回家"};
+const S=[
+["airport-in",1,1,"抵達","新千歲機場","第一天落地新千歲機場","Landing at New Chitose Airport",42.7752,141.6923,13,"入境後搭 JR 快速エアポート約 37 分鐘進札幌，或巴士直達市區飯店。第一天不排景點，先把精神養好。","拍機場大廳或窗外雪地跑道"],
+["hotel",1,1,"下午","札幌市區飯店","入住札幌市區酒店","Check in at a Sapporo city hotel",43.0536,141.3535,15,"選薄野／中島公園一帶，晚上步行就能吃喝。參考影片住札幌公園飯店，窗外就是中島公園雪景。","拍飯店外觀或房間"],
+["hotel-window",1,1,"下午","飯店窗景","先養足精神比什麼都值","Rest well first, it is worth everything",43.0545,141.3550,15,"放下行李先睡一覺，北海道冬天的強度全在後幾天。","拍窗外雪景／公園"],
+["snow-street",1,1,"傍晚","雪地街景","北海道冬天的強度","The intensity of winter in Hokkaido",43.0560,141.3500,16,"出門前穿好防滑鞋，路邊販賣機頂著一坨雪就是最北海道的畫面。","跟積雪販賣機或雪人合照"],
+["susukino-night",1,1,"晚上","薄野夜景","晚上想出門，附近就是薄野","Susukino is right nearby at night",43.0553,141.3545,16,"狸小路和薄野都在步行範圍，摩天輪 nORIA 是夜景地標。","拍摩天輪夜景＋手邊飲料"],
+["soup-curry",1,1,"晚餐","湯咖哩","隨便找家湯咖哩","Find any soup curry place",43.0565,141.3525,16,"札幌名物湯咖哩，辣度選中辣最暖身，雞腿＋蔬菜是經典組合。","拍湯咖哩全桌"],
+["genghis",1,1,"晚餐","成吉思汗烤肉","或成吉思汗烤肉，給這趟旅程開個頭","Or Genghis Khan lamb BBQ to start",43.0548,141.3560,16,"羊肉在鐵鍋上滋滋作響，配一杯生啤，這趟旅程正式開場。","拍烤肉盤＋啤酒"],
+["susukino-day",2,2,"上午","薄野十字路口","第二天在札幌市區慢慢逛","Day 2: stroll around downtown Sapporo",43.0556,141.3538,16,"NIKKA 威士忌招牌是薄野經典機位，白天人少好拍。","拍十字路口與招牌"],
+["shrine",2,2,"上午","北海道神宮","上午去北海道神宮","Hokkaido Shrine in the morning",43.0543,141.3075,15,"搭地鐵東西線到圓山公園站步行約 15 分鐘。雪中的神宮比夏天安靜太多。","拍神宮本殿與雪地"],
+["shrine-forest",2,2,"上午","神宮參道杉林","參道兩邊的杉樹壓著雪","Cedar trees along the path, heavy with snow",43.0530,141.3100,16,"參道杉林雪景是全程最靜的一段，慢慢走、不要趕。","在杉林雪地拍人像"],
+["maruyama",2,2,"中午","圓山公園","旁邊就是圓山公園，雪地裡常有小松鼠","Maruyama Park, squirrels in the snow",43.0555,141.3145,15,"神宮旁邊就是圓山公園，運氣好能遇到蝦夷松鼠在雪地竄來竄去。","拍松鼠或雪地森林"],
+["ramen",2,2,"午餐","札幌味噌拉麵","中午順便吃碗札幌味噌拉麵","A bowl of Sapporo miso ramen for lunch",43.0575,141.3495,16,"味噌湯頭＋玉米＋奶油是札幌流派，配煎餃剛剛好。","拍拉麵特寫"],
+["shiroi-ice",2,2,"下午","白色戀人公園","下午去白色戀人公園","Shiroi Koibito Park in the afternoon",43.0885,141.2715,15,"地鐵東西線宮之澤站步行 7 分鐘。先來支白色戀人霜淇淋。","拍霜淇淋＋城堡建築"],
+["shiroi-gate",2,2,"下午","白色戀人公園大門","拍照基本不用挑角度","Every angle is a photo spot",43.0895,141.2725,16,"英式城堡＋雪景，隨便站都像明信片，整點還有鐘樓表演。","在大門前拍全身照"],
+["tanukikoji",2,2,"晚上","狸小路商店街","晚上去狸小路商業街","Tanukikoji shopping street at night",43.0568,141.3510,16,"藥妝和伴手禮都可以在這邊一次性買齊，記得帶護照辦免稅。","拍拱廊商店街"],
+["souvenirs",2,2,"晚上","伴手禮採買","藥妝和伴手禮一次性買齊","Cosmetics and souvenirs, all in one go",43.0572,141.3530,16,"限定版玩偶、白色戀人、六花亭，先買好後面幾天就不用惦記。","拍戰利品合照"],
+["early-start",3,3,"清晨","早出發","第三天是全程最滿的一天，一定要早出發","Day 3 is the fullest day, leave early",43.0620,141.3545,14,"札幌出發往旭川約 140km、開車 2.5 小時。建議包車或跟一日團，雪地自駕要非常小心。","拍清晨窗景或早餐"],
+["zoo-gate",3,3,"上午","旭山動物園","兩個多小時到旭川動物園","Over two hours to Asahikawa Zoo",43.7680,142.4800,14,"大家來這裡的重點只有一個：企鵝散步（冬季限定，依園方公告場次）。先卡位再逛其他館。","拍動物園入口雪景"],
+["penguin",3,3,"上午","企鵝散步","一群企鵝排著隊從你面前走過","Penguins parade right past you",43.7690,142.4815,16,"那十幾分鐘值回所有車程。站第一排、手機先開好錄影。","拍企鵝隊伍特寫"],
+["zoo-seal",3,3,"中午","北極熊與海豹","順路看北極熊下水、海豹鑽玻璃管","Polar bears and the seal tunnel",43.7670,142.4785,16,"海豹館的圓柱水槽和玻璃管是旭山動物園招牌設計。","拍海豹或北極熊"],
+["biei-tree",3,3,"下午","美瑛聖誕樹","雪原上就站著那一棵聖誕樹","One lone Christmas tree on the snowfield",43.5940,142.4560,13,"四下什麼都沒有，孤獨的特別好看。注意：是私人農地，只能在路邊拍，不要走進雪原。","拍聖誕樹與雪原全景"],
+["shirahige",3,3,"下午","白鬚瀑布","再往前是白鬚瀑布","Further ahead: Shirahige Falls",43.4930,142.6410,14,"水氣凍成冰柱，底下的美瑛川還是那種不真實的藍。從橋上看最美。","拍瀑布＋藍色河川"],
+["ningle",3,3,"傍晚","富良野精靈露台","天黑到富良野的精靈露台","Ningle Terrace in Furano after dark",43.3370,142.3590,14,"森林裡一排小木屋亮著暖燈，宛如童話世界。傍晚點燈後最夢幻。","拍木屋暖燈雪徑"],
+["back-sapporo",3,3,"晚上","回札幌","晚上回札幌","Back to Sapporo for the night",43.0610,141.3565,15,"長途拉車回札幌，找間能看電視塔的甜點店收尾這一天。","拍電視塔夜景＋甜點"],
+["tenguyama",4,4,"上午","小樽天狗山","第四天去小樽，先上天狗山","Day 4: Otaru, up Mt. Tengu first",43.1570,141.0100,13,"纜車上去俯瞰整個小樽港，《情書》海報牆也在山頂。","拍山頂展望或海報牆"],
+["ropeway",4,4,"上午","天狗山纜車","纜車上去俯瞰整個小樽港","The ropeway overlooks the port of Otaru",43.1650,141.0130,14,"纜車靠海側的位置視野最好，雪港一覽無遺。","拍纜車＋雪港"],
+["ishikari-bay",4,4,"傍晚","石狩灣夜景","石狩灣在底下鋪開","Ishikari Bay spreads out below",43.1560,141.0080,14,"在山頂等到藍調時刻，港灣燈火亮起是小樽最浪漫的十分鐘。","拍夜景人像剪影"],
+["funamizaka",4,4,"中午","船見坂","下山走船見坂，一條直通大海的坡道","Funamizaka, a slope straight to the sea",43.2020,141.0020,16,"電影《情書》就是在這取的景。坡道很滑，慢慢走。","拍坡道直通大海"],
+["sakaimachi",4,4,"下午","堺町通・北一硝子","中午以後泡在小樽堺町通","Afternoon on Sakaimachi street",43.1905,141.0065,16,"北一硝子館和大正硝子館看玻璃工藝，煤油燈咖啡廳記得預約。","拍玻璃館內部燈光"],
+["canal",4,4,"傍晚","小樽運河","傍晚一定留到小樽運河","Stay for the Otaru Canal at dusk",43.1985,141.0035,16,"藍調時刻那十幾分鐘是整條街最浪漫的時候，倉庫群倒影在水面。","拍運河藍調夜景"],
+["hell-valley",5,5,"上午","登別地獄谷","第五天往南，先去登別地獄谷","Day 5 south: Noboribetsu Hell Valley",42.4970,141.1470,14,"札幌到登別約 100km、1.5 小時。木棧道兩邊全是白煙和硫磺味，像走進另一個星球。","拍地獄谷全景"],
+["oyunuma",5,5,"上午","大湯沼","再往裡是大湯沼，湖面熱氣蒸騰","Oyunuma, steam rising off the lake",42.5030,141.1550,15,"慢慢走過去，硫磺泉湖的熱氣在冷空氣裡翻騰。","拍蒸氣湖面"],
+["lake-toya",5,5,"下午","洞爺湖","下午到洞爺湖，湖面配雪和羊蹄山","Lake Toya with snowy Mt. Yotei",42.5950,140.8370,12,"登別到洞爺湖約 60km、1 小時。湖面配雪和羊蹄山，安靜得不想說話。","拍湖＋羊蹄山同框"],
+["hoheikyo",5,5,"晚上・二選一","豐平峽溫泉","想泡湯就去豐平峽溫泉","Option A: Hoheikyo hot spring",42.9700,141.1530,13,"露天風呂對著雪谷，雪落進湯裡的畫面一生一次。回程順路回札幌。","拍露天溫泉雪景（注意禮儀）"],
+["shikotsu",5,5,"晚上・二選一","支笏湖冰濤節","趕得上時間就換支笏湖冰濤節","Option B: Lake Shikotsu Ice Festival",42.7600,141.4050,12,"冰雕在燈光下是另一種藍（冬季限定活動，依當年公告日期）。","拍藍色冰雕"],
+["sleep-in",6,6,"上午","睡到自然醒","第六天睡到自然醒","Day 6: sleep in, no alarm",43.0550,141.3570,15,"最後一天不趕行程，窗外雪景配一杯咖啡慢慢醒。","拍起床窗景"],
+["nijo",6,6,"中午","二條市場海鮮丼","想再吃一頓海鮮就早點去二條市場","Nijo Market for one last seafood bowl",43.0595,141.3585,16,"海膽、蟹腿、三文魚現點現做，熱門店先抽號碼牌再逛市場。","拍海鮮丼全桌"],
+["airport-shop",6,6,"下午","機場伴手禮","機場裡還能逛，伴手禮在這補齊","Last souvenirs at the airport",42.7860,141.6800,14,"接著按航班時間去新千歲機場，國內線商店街超好逛，預留一小時。","拍伴手禮戰利品"],
+["final-beach",6,6,"結尾","雪地海邊","這趟冬天的北海道就到這了","This winter Hokkaido trip ends here",43.1350,141.2350,12,"找一片雪地海邊拍背影照當片尾，這趟旅程就完整了。","拍兩人雪地背影"]
+];
+const ROUTE=[[42.7752,141.6923],[43.056,141.354],[43.768,142.480],[43.594,142.456],[43.493,142.641],[43.337,142.359],[43.056,141.354],[43.191,141.007],[43.056,141.354],[42.497,141.147],[42.595,140.837],[42.760,141.405],[43.056,141.354],[42.7752,141.6923]];
+const CITIES=[["旭川",43.77,142.36],["美瑛",43.59,142.47],["富良野",43.34,142.38],["小樽",43.20,141.00],["札幌",43.06,141.35],["登別",42.50,141.15],["洞爺湖",42.60,140.84]];
+const scenes=S.map(a=>({id:a[0],day:a[1],ch:a[2],time:a[3],title:a[4],sub:a[5],en:a[6],lat:a[7],lng:a[8],zoom:a[9],tip:a[10],shot:a[11]}));
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+/* ---------- state ---------- */
+let state={done:{},caps:{},title:"北海道冬季路線",name:""};
+try{Object.assign(state,JSON.parse(localStorage.getItem("hokkaido-film")||"{}"))}catch(e){}
+const saveState=()=>{try{localStorage.setItem("hokkaido-film",JSON.stringify(state))}catch(e){}};
+/* share-hash import: #p=<base36 bitmask> merges completed stops */
+(function(){const m=location.hash.match(/p=([0-9a-z]+)/i);if(!m)return;
+  try{let n=0n;for(const c of m[1])n=n*36n+BigInt(parseInt(c,36));
+  scenes.forEach((s,i)=>{if(n>>BigInt(i)&1n)state.done[s.id]=1});saveState();}catch(e){}})();
+const photos={}; /* id -> dataURL, from IndexedDB */
+const idb={db:null,
+  open(){return new Promise((res,rej)=>{const r=indexedDB.open("hokkaido-film",1);
+    r.onupgradeneeded=()=>r.result.createObjectStore("photos");
+    r.onsuccess=()=>{idb.db=r.result;res()};r.onerror=()=>rej(r.error)})},
+  getAll(){return new Promise(res=>{const out={};if(!idb.db)return res(out);
+    const cur=idb.db.transaction("photos").objectStore("photos").openCursor();
+    cur.onsuccess=()=>{const c=cur.result;if(c){out[c.key]=c.value;c.continue()}else res(out)};
+    cur.onerror=()=>res(out)})},
+  put(k,v){if(idb.db)idb.db.transaction("photos","readwrite").objectStore("photos").put(v,k)},
+  del(k){if(idb.db)idb.db.transaction("photos","readwrite").objectStore("photos").delete(k)}};
+const capOf=s=>state.caps[s.id]||s.sub;
+const doneCount=()=>scenes.filter(s=>state.done[s.id]).length;
+const photoCount=()=>scenes.filter(s=>photos[s.id]).length;
+let toastT;function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");
+  clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),2600)}
+/* ---------- map ---------- */
+const map=L.map("map",{zoomControl:false,attributionControl:true,scrollWheelZoom:false});
+L.control.zoom({position:"bottomright"}).addTo(map);
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  {maxZoom:17,attribution:"Esri, Maxar, Earthstar Geographics"}).addTo(map);
+map.setView([42.95,141.55],7);
+const routeLine=L.polyline(ROUTE,{color:"#fff",weight:3,dashArray:"2 9",lineCap:"round",opacity:.95}).addTo(map);
+const cityMarkers=CITIES.map(([n,la,ln])=>L.marker([la,ln],{icon:L.divIcon({className:"",html:'<div class="cityLabel" style="padding:2px 8px;white-space:nowrap">'+n+"</div>",iconSize:null})}).addTo(map));
+const pinIcon=L.divIcon({className:"",html:'<div style="font-size:34px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.6))">📍</div>',iconSize:[34,34],iconAnchor:[17,32]});
+let curPin=null;
+const stopMarkers=scenes.map((s,i)=>{
+  const m=L.circleMarker([s.lat,s.lng],{radius:6,color:"#fff",weight:2,fillColor:"#19b8d6",fillOpacity:.95}).addTo(map);
+  m.on("click",()=>selectScene(i,true));return m});
+/* ---------- chapters / filters / list ---------- */
+$("chapters").innerHTML=CHAPTERS.map(c=>"<span>"+c+"</span>").join("");
+let filter="all";
+const FILTERS=[["all","全部"],["todo","未完成"],["done","已完成"],[1,"Day 1"],[2,"Day 2"],[3,"Day 3"],[4,"Day 4"],[5,"Day 5"],[6,"Day 6"]];
+$("filters").innerHTML=FILTERS.map(([v,t])=>'<button class="chip'+(v==="all"?" on":"")+'" data-f="'+v+'">'+t+"</button>").join("");
+$("filters").addEventListener("click",e=>{const b=e.target.closest(".chip");if(!b)return;
+  filter=isNaN(+b.dataset.f)?b.dataset.f:+b.dataset.f;
+  document.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on",c===b));renderList()});
+const camSVG='<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>';
+function renderList(){
+  let html="",lastDay=0;
+  scenes.forEach((s,i)=>{
+    if(filter==="todo"&&state.done[s.id])return;
+    if(filter==="done"&&!state.done[s.id])return;
+    if(typeof filter==="number"&&s.day!==filter)return;
+    if(s.day!==lastDay){lastDay=s.day;const dn=scenes.filter(x=>x.day===s.day&&state.done[x.id]).length,
+      dt=scenes.filter(x=>x.day===s.day).length;
+      html+='<div class="dayHead">'+DAYS[s.day]+"<small>"+dn+" / "+dt+" 站完成</small></div>"}
+    html+='<div class="sceneRow'+(i===cur?" cur":"")+'" data-i="'+i+'">'
+      +'<div class="thumb'+(photos[s.id]?" has":"")+'">'+(photos[s.id]?'<img src="'+photos[s.id]+'" alt="">':"📷")+"</div>"
+      +'<div class="mid"><div class="tt">'+esc(s.title)+' <span class="tm">'+s.time+"</span></div>"
+      +'<div class="ss">'+esc(capOf(s))+"｜"+esc(s.shot)+"</div></div>"
+      +'<button class="checkBtn'+(state.done[s.id]?" on":"")+'" data-check="'+i+'" aria-label="標記完成">✓</button></div>'});
+  $("sceneList").innerHTML=html||'<p style="text-align:center;color:var(--mut);padding:26px">這個分類還沒有站點</p>';
+}
+$("sceneList").addEventListener("click",e=>{
+  const chk=e.target.closest("[data-check]");
+  if(chk){e.stopPropagation();toggleDone(+chk.dataset.check);return}
+  const row=e.target.closest(".sceneRow");if(row)selectScene(+row.dataset.i,true)});
+function renderProgress(){
+  const d=doneCount(),p=photoCount();
+  $("progText").textContent=d+" / "+scenes.length+" 站・"+p+" 張照片";
+  $("progFill").style.width=(d/scenes.length*100)+"%";
+}
+/* ---------- current scene / intro ---------- */
+let cur=-1; /* -1 = intro */
+function setChapters(active){
+  [...$("chapters").children].forEach((el,i)=>{
+    el.classList.toggle("on",i===active);
+    const chScenes=scenes.filter(s=>s.ch===i);
+    el.classList.toggle("done",chScenes.length>0&&chScenes.every(s=>state.done[s.id]))});
+}
+function showIntro(fly=true){
+  cur=-1;stopPlayTimer();
+  $("heroTitle").style.opacity=1;$("distCard").style.opacity=1;
+  $("photoCard").classList.add("hide");
+  $("subZh").textContent="這是往返北海道多次，最順也最不容易踩坑的一條路線";
+  $("subEn").textContent="The smoothest, most foolproof Hokkaido route";
+  $("sceneTag").innerHTML="<b>引言</b>・全程 "+scenes.length+" 站";
+  $("infoDay").textContent="引言";$("infoTime").textContent="6 天 5 夜";
+  $("infoTitle").textContent="北海道冬季路線指南";
+  $("infoTip").textContent="札幌進出：市區遊 → 旭川・美瑛・富良野 → 小樽 → 登別・洞爺湖 → 回札幌。每一站的照片都挖空了，走到哪、拍到哪、填到哪，最後一鍵變成你的旅程影片。按「下一站」或點下方任一站開始。";
+  $("infoShot").textContent="札幌→旭川 140km・2.5h｜札幌→小樽 35km・0.5h｜札幌→登別 100km・1.5h｜登別→洞爺湖 60km・1h";
+  $("capRow").style.display="none";
+  $("uploadBtn").textContent="▶ 從第一站開始";$("doneBtn").style.display="none";$("navBtn").style.display="none";
+  setChapters(0);
+  if(curPin){map.removeLayer(curPin);curPin=null}
+  if(fly)map.flyTo([42.95,141.55],7,{duration:1.6});
+  renderList();
+}
+function selectScene(i,scroll){
+  cur=i;const s=scenes[i];
+  $("heroTitle").style.opacity=0;$("distCard").style.opacity=0;
+  const card=$("photoCard");card.classList.remove("hide");
+  card.classList.toggle("isdone",!!state.done[s.id]);
+  $("photoInner").innerHTML=photos[s.id]
+    ?'<img src="'+photos[s.id]+'" alt="'+esc(s.title)+'">'
+    :'<div class="hollow">'+camSVG+'<div class="t1">放入你的照片</div><div class="t2">'+esc(s.shot)+"<br>點這裡上傳</div></div>";
+  $("subZh").textContent=capOf(s);$("subEn").textContent=s.en;
+  $("sceneTag").innerHTML="<b>Day "+s.day+"</b>・第 "+(i+1)+" / "+scenes.length+" 站";
+  $("infoDay").textContent="Day "+s.day;$("infoTime").textContent=s.time;
+  $("infoTitle").textContent=s.title;$("infoTip").textContent=s.tip;
+  $("infoShot").textContent="📷 這站拍什麼："+s.shot;
+  $("capRow").style.display="flex";$("capInput").value=capOf(s);
+  $("uploadBtn").textContent=photos[s.id]?"📷 換一張照片":"📷 放入我的照片";
+  $("doneBtn").style.display="";$("navBtn").style.display="";
+  $("doneBtn").textContent=state.done[s.id]?"↩ 取消完成":"✓ 標記完成";
+  setChapters(s.ch);
+  if(curPin)map.removeLayer(curPin);
+  curPin=L.marker([s.lat,s.lng],{icon:pinIcon}).addTo(map);
+  map.flyTo([s.lat,s.lng],s.zoom,{duration:1.5});
+  renderList();
+  if(scroll)$("stageWrap").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function toggleDone(i){
+  const s=scenes[i];
+  if(state.done[s.id])delete state.done[s.id];else state.done[s.id]=1;
+  saveState();renderProgress();
+  if(i===cur)selectScene(i,false);else renderList();
+  if(doneCount()===scenes.length)toast("🎉 全部走完了！按下方「製作影片」輸出你的旅程影片");
+}
+$("prevBtn").onclick=()=>{if(cur<=0)showIntro();else selectScene(cur-1,false)};
+$("nextBtn").onclick=()=>{if(cur<0)selectScene(0,false);else if(cur<scenes.length-1)selectScene(cur+1,false);else toast("已經是最後一站了 🎬")};
+$("doneBtn").onclick=()=>{if(cur>=0)toggleDone(cur)};
+$("navBtn").onclick=()=>{if(cur<0)return;const s=scenes[cur];
+  window.open("https://www.google.com/maps/dir/?api=1&destination="+s.lat+","+s.lng+"&travelmode=transit","_blank")};
+$("capInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("capSave").click()});
+$("capSave").onclick=()=>{if(cur<0)return;const v=$("capInput").value.trim();
+  if(v)state.caps[scenes[cur].id]=v;else delete state.caps[scenes[cur].id];
+  saveState();$("subZh").textContent=capOf(scenes[cur]);renderList();toast("字幕已存，會進影片")};
+/* ---------- photo upload ---------- */
+let uploadTarget=-1;
+function askPhoto(i){uploadTarget=i;$("fileInput").click()}
+$("photoCard").onclick=()=>{if($("stageWrap").classList.contains("cinema"))return;if(cur>=0)askPhoto(cur)};
+$("uploadBtn").onclick=()=>{if(cur<0)selectScene(0,true);else askPhoto(cur)};
+$("fileInput").addEventListener("change",async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f||uploadTarget<0)return;
+  try{
+    const bmp=await createImageBitmap(f);
+    const scale=Math.min(1,1080/Math.max(bmp.width,bmp.height));
+    const c=document.createElement("canvas");
+    c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);
+    c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+    const url=c.toDataURL("image/jpeg",.85);
+    const s=scenes[uploadTarget];
+    photos[s.id]=url;idb.put(s.id,url);
+    state.done[s.id]=1;saveState();renderProgress();
+    selectScene(uploadTarget,false);
+    toast("✓ 「"+s.title+"」照片已填入（"+photoCount()+" / "+scenes.length+"）");
+  }catch(err){toast("這張照片讀不進來，換一張試試")}
+});
+/* ---------- snow ---------- */
+(function(){const cv=$("snow"),ctx=cv.getContext("2d");let W,H,flakes=[];
+  function size(){W=cv.width=cv.offsetWidth;H=cv.height=cv.offsetHeight}
+  size();addEventListener("resize",size);
+  for(let i=0;i<70;i++)flakes.push({x:Math.random(),y:Math.random(),r:.8+Math.random()*2.4,v:.0006+Math.random()*.0016,ph:Math.random()*6.28});
+  (function loop(t){requestAnimationFrame(loop);if(document.hidden)return;
+    ctx.clearRect(0,0,W,H);ctx.fillStyle="rgba(255,255,255,.85)";
+    for(const f of flakes){f.y+=f.v;if(f.y>1.02){f.y=-.02;f.x=Math.random()}
+      const x=(f.x+Math.sin(t/1600+f.ph)*.008)*W;
+      ctx.beginPath();ctx.arc(x,f.y*H,f.r,0,6.29);ctx.fill()}})(0)})();
+/* ---------- play (cinema) mode ---------- */
+let playTimer=null,playStart=0;const PLAY_MS=2800;
+function stopPlayTimer(){if(playTimer){clearTimeout(playTimer);playTimer=null}}
+function playStep(){
+  stopPlayTimer();playStart=performance.now();
+  const fill=$("storyFill");
+  (function tick(){if(!playTimer)return;
+    fill.style.width=Math.min(100,(performance.now()-playStart)/PLAY_MS*100)+"%";
+    if(performance.now()-playStart<PLAY_MS)requestAnimationFrame(tick)})();
+  playTimer=setTimeout(()=>{
+    if(cur<scenes.length-1){selectScene(cur+1,false);playStep()}
+    else{exitCinema();toast("播放完畢 🎬 喜歡的話就按「製作影片」輸出成檔案")}
+  },PLAY_MS);
+}
+function enterCinema(){
+  $("stageWrap").classList.add("cinema");
+  setTimeout(()=>map.invalidateSize(),60);
+  if(cur<0)selectScene(0,false);
+  playStep();
+}
+function exitCinema(){
+  stopPlayTimer();$("stageWrap").classList.remove("cinema");
+  setTimeout(()=>map.invalidateSize(),60);
+}
+$("playBtn").onclick=enterCinema;
+$("exitCinema").onclick=exitCinema;
+$("tapR").onclick=()=>{if(cur<scenes.length-1){selectScene(cur+1,false);playStep()}};
+$("tapL").onclick=()=>{if(cur>0){selectScene(cur-1,false);playStep()}};
+/* ---------- share ---------- */
+$("shareBtn").onclick=async()=>{
+  let bits=0n;scenes.forEach((s,i)=>{if(state.done[s.id])bits|=1n<<BigInt(i)});
+  let code="";let n=bits;if(n===0n)code="0";
+  while(n>0n){code=(n%36n).toString(36)+code;n/=36n}
+  const url=location.origin+location.pathname+"#p="+code;
+  const text="我的北海道冬季路線進度："+doneCount()+" / "+scenes.length+" 站完成 ❄️ 照著地圖走、沿途填照片、最後變成旅程影片：";
+  try{if(navigator.share)await navigator.share({title:"北海道冬季路線",text,url});
+    else{await navigator.clipboard.writeText(text+" "+url);toast("進度連結已複製，貼給旅伴吧")}}
+  catch(e){}
+};
+/* ================= 影片輸出（Canvas + MediaRecorder） ================= */
+const segVal={};
+document.querySelectorAll(".seg").forEach(seg=>{
+  segVal[seg.id]=seg.querySelector(".on").dataset.v;
+  seg.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+    seg.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
+    segVal[seg.id]=b.dataset.v})});
+$("filmTitle").value=state.title||"北海道冬季路線";
+$("filmName").value=state.name||"";
+$("makeBtn").onclick=()=>{$("exportModal").classList.add("open");
+  $("exportMsg").textContent="已放入 "+photoCount()+" 張照片、完成 "+doneCount()+" / "+scenes.length+" 站。"
+    +(photoCount()===0?"還沒有照片：可以先去填幾站，或選「全部站點」看空框版效果。":"")};
+let exporting=false,cancelExport=false,resultBlob=null,resultExt="webm";
+$("exportClose").onclick=()=>{if(exporting){cancelExport=true}
+  $("exportModal").classList.remove("open")};
+const FW=540,FH=960;
+const tileCache=new Map();
+function loadTile(z,x,y){
+  const k=z+"/"+x+"/"+y;
+  if(!tileCache.has(k))tileCache.set(k,new Promise(res=>{
+    const img=new Image();img.crossOrigin="anonymous";
+    img.onload=()=>res(img);img.onerror=()=>res(null);
+    img.src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"+z+"/"+y+"/"+x;
+  }));
+  return tileCache.get(k);
+}
+function worldPx(lat,lng,z){
+  const s=256*Math.pow(2,z),sin=Math.sin(lat*Math.PI/180);
+  return{x:(lng+180)/360*s,y:(.5-Math.log((1+sin)/(1-sin))/(4*Math.PI))*s};
+}
+async function renderBg(lat,lng,zoom){
+  const z=Math.min(15,Math.max(6,zoom));
+  const c=worldPx(lat,lng,z),cv=document.createElement("canvas");
+  cv.width=FW;cv.height=FH;const ctx=cv.getContext("2d");
+  ctx.fillStyle="#0a2a3a";ctx.fillRect(0,0,FW,FH);
+  const x0=Math.floor((c.x-FW/2)/256),x1=Math.floor((c.x+FW/2)/256);
+  const y0=Math.floor((c.y-FH/2)/256),y1=Math.floor((c.y+FH/2)/256);
+  const jobs=[];
+  for(let tx=x0;tx<=x1;tx++)for(let ty=y0;ty<=y1;ty++)
+    jobs.push(loadTile(z,tx,ty).then(img=>{
+      if(img)ctx.drawImage(img,tx*256-(c.x-FW/2),ty*256-(c.y-FH/2))}));
+  await Promise.all(jobs);
+  const g=ctx.createLinearGradient(0,0,0,FH);
+  g.addColorStop(0,"rgba(4,12,22,.38)");g.addColorStop(.35,"rgba(4,12,22,0)");
+  g.addColorStop(.78,"rgba(4,12,22,0)");g.addColorStop(1,"rgba(4,12,22,.55)");
+  ctx.fillStyle=g;ctx.fillRect(0,0,FW,FH);
+  return cv;
+}
+function loadImg(src){return new Promise(res=>{if(!src)return res(null);
+  const i=new Image();i.onload=()=>res(i);i.onerror=()=>res(null);i.src=src})}
+function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function drawChapters(ctx,active){
+  const w=FW/CHAPTERS.length;ctx.font="700 13px 'Noto Sans TC',sans-serif";
+  CHAPTERS.forEach((c,i)=>{
+    ctx.fillStyle=i===active?"#19b8d6":"rgba(70,80,90,.88)";
+    ctx.fillRect(i*w,0,w,30);
+    ctx.fillStyle="#fff";ctx.textAlign="center";
+    ctx.fillText(c,i*w+w/2,20,w-4)});
+}
+function drawSnow(ctx,t){
+  ctx.fillStyle="rgba(255,255,255,.85)";
+  for(let i=0;i<60;i++){
+    const sx=(i*137.5)%FW,sy=((i*89.3)+t*(26+(i%5)*9))%FH;
+    ctx.beginPath();ctx.arc(sx+Math.sin(t/900+i)*6,sy,1+(i%3)*.9,0,6.29);ctx.fill()}
+}
+function drawSubtitle(ctx,zh,en){
+  ctx.textAlign="center";
+  let fs=25;ctx.font="700 "+fs+"px 'Noto Sans TC',sans-serif";
+  while(ctx.measureText(zh).width>FW-56&&fs>15){fs-=1;ctx.font="700 "+fs+"px 'Noto Sans TC',sans-serif"}
+  const w=ctx.measureText(zh).width+36;
+  ctx.fillStyle="rgba(0,0,0,.62)";rr(ctx,(FW-w)/2,FH-128,w,44,8);ctx.fill();
+  ctx.fillStyle="#fff";ctx.fillText(zh,FW/2,FH-98);
+  if(en){ctx.font="400 14px 'Noto Sans TC',sans-serif";
+    ctx.shadowColor="#000";ctx.shadowBlur=6;ctx.fillStyle="#e6f0f7";
+    ctx.fillText(en,FW/2,FH-62,FW-40);ctx.shadowBlur=0}
+}
+function easeOutBack(x){const c=1.70158;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)}
+function drawSceneFrame(ctx,seg,t,now){
+  const s=seg.scene;
+  const scale=1.02+0.10*t;
+  ctx.drawImage(seg.bg,FW/2-FW*scale/2,FH/2-FH*scale/2,FW*scale,FH*scale);
+  /* route hint: dashed line sweeping in from top */
+  ctx.strokeStyle="rgba(255,255,255,.9)";ctx.lineWidth=3;ctx.setLineDash([2,10]);ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(FW/2,40);
+  ctx.quadraticCurveTo(FW/2-70,150,FW/2,238);ctx.stroke();ctx.setLineDash([]);
+  ctx.font="26px sans-serif";ctx.textAlign="center";ctx.fillText("📍",FW/2,252);
+  /* photo card */
+  const pop=easeOutBack(Math.min(1,t/0.18));
+  const cw=392*pop,ch=460*pop,cx=FW/2,cy=FH*0.52;
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(-0.008);
+  ctx.shadowColor="rgba(0,0,0,.55)";ctx.shadowBlur=34;ctx.shadowOffsetY=14;
+  ctx.fillStyle="#fff";rr(ctx,-cw/2,-ch/2,cw,ch,8);ctx.fill();
+  ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+  const px=-cw/2+10,py=-ch/2+10,pw=cw-20,ph=ch-20;
+  ctx.save();rr(ctx,px,py,pw,ph,4);ctx.clip();
+  if(seg.img){
+    const kb=1+0.07*t,ir=seg.img.width/seg.img.height,cr=pw/ph;
+    let dw,dh;if(ir>cr){dh=ph*kb;dw=dh*ir}else{dw=pw*kb;dh=dw/ir}
+    ctx.drawImage(seg.img,-dw/2,-dh/2-6*t,dw,dh);
+  }else{
+    const g=ctx.createLinearGradient(px,py,px+pw,py+ph);
+    g.addColorStop(0,"#1d3a52");g.addColorStop(1,"#0d2036");
+    ctx.fillStyle=g;ctx.fillRect(px,py,pw,ph);
+    ctx.strokeStyle="rgba(255,255,255,.6)";ctx.lineWidth=2;ctx.setLineDash([9,7]);
+    rr(ctx,px+12,py+12,pw-24,ph-24,6);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle="#fff";ctx.font="54px sans-serif";ctx.fillText("📷",0,-52);
+    ctx.font="900 25px 'Noto Sans TC',sans-serif";ctx.fillText("放入你的照片",0,2);
+    ctx.font="400 17px 'Noto Sans TC',sans-serif";ctx.fillStyle="#c9dcea";
+    wrapText(ctx,s.shot,0,40,pw-70,25);
+  }
+  ctx.restore();
+  if(state.done[s.id]){
+    ctx.fillStyle="#22c55e";ctx.beginPath();ctx.arc(cw/2-4,-ch/2+4,21,0,6.29);ctx.fill();
+    ctx.fillStyle="#fff";ctx.font="900 24px sans-serif";ctx.fillText("✓",cw/2-4,-ch/2+13)}
+  ctx.restore();
+  /* day tag */
+  ctx.textAlign="left";ctx.font="700 16px 'Noto Sans TC',sans-serif";
+  const tag="Day "+s.day+"・"+s.title+"・"+s.time;
+  const tw=ctx.measureText(tag).width+26;
+  ctx.fillStyle="rgba(8,18,30,.78)";rr(ctx,14,44,tw,34,10);ctx.fill();
+  ctx.fillStyle="#fff";ctx.fillText(tag,27,67);
+  drawChapters(ctx,s.ch);
+  drawSubtitle(ctx,capOf(s),s.en);
+  drawSnow(ctx,now);
+}
+function wrapText(ctx,text,x,y,maxW,lh){
+  let line="",yy=y;
+  for(const ch of text){
+    if(ctx.measureText(line+ch).width>maxW){ctx.fillText(line,x,yy);line=ch;yy+=lh}
+    else line+=ch}
+  if(line)ctx.fillText(line,x,yy);
+}
+function drawIntroFrame(ctx,seg,t,now,title){
+  const scale=1.14-0.12*t;
+  ctx.drawImage(seg.bg,FW/2-FW*scale/2,FH/2-FH*scale/2,FW*scale,FH*scale);
+  const z=7,c=worldPx(42.95,141.55,z);
+  const proj=(la,ln)=>{const p=worldPx(la,ln,z);
+    return[FW/2+(p.x-c.x)*scale,FH/2+(p.y-c.y)*scale]};
+  ctx.strokeStyle="rgba(255,255,255,.95)";ctx.lineWidth=3.4;
+  ctx.setLineDash([2,10]);ctx.lineCap="round";ctx.beginPath();
+  const pts=ROUTE.map(([la,ln])=>proj(la,ln));
+  const upto=Math.max(2,Math.floor(pts.length*Math.min(1,t*1.4)));
+  pts.slice(0,upto).forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+  ctx.stroke();ctx.setLineDash([]);
+  ctx.textAlign="center";
+  CITIES.forEach(([n,la,ln])=>{const[x,y]=proj(la,ln);
+    ctx.fillStyle="rgba(8,18,30,.85)";const w=ctx.measureText(n).width+22;
+    ctx.font="700 16px 'Noto Sans TC',sans-serif";
+    rr(ctx,x-w/2-6,y-16,w+12,28,7);ctx.fill();
+    ctx.fillStyle="#fff";ctx.fillText(n,x,y+5)});
+  ctx.shadowColor="rgba(0,0,0,.8)";ctx.shadowBlur=20;
+  ctx.fillStyle="#7fe3f7";ctx.font="900 84px 'Noto Serif TC',serif";
+  ctx.fillText("北海道",FW/2,190);
+  ctx.fillStyle="#fff";ctx.font="700 30px 'Noto Sans TC',sans-serif";
+  ctx.fillText(title=== "北海道冬季路線"?"冬季路線指南":title,FW/2,242,FW-60);
+  ctx.font="400 16px sans-serif";ctx.fillStyle="#cfe3ef";
+  ctx.fillText("H O K K A I D O   W I N T E R   R O U T E",FW/2,274);
+  ctx.shadowBlur=0;
+  ctx.font="400 19px 'Noto Sans TC',sans-serif";ctx.fillStyle="#fff";
+  ctx.fillStyle="rgba(8,18,30,.72)";rr(ctx,52,FH-252,FW-104,118,14);ctx.fill();
+  ctx.fillStyle="#fff";ctx.textAlign="left";
+  const lines=[["札幌 → 旭川","140km・2.5h"],["札幌 → 小樽","35km・0.5h"],
+    ["札幌 → 登別","100km・1.5h"],["登別 → 洞爺湖","60km・1h"]];
+  lines.forEach(([a,b],i)=>{
+    ctx.font="400 18px 'Noto Sans TC',sans-serif";ctx.fillText(a,84,FH-214+i*28);
+    ctx.font="900 18px 'Noto Sans TC',sans-serif";ctx.fillStyle="#ffd34d";
+    ctx.textAlign="right";ctx.fillText(b,FW-84,FH-214+i*28);
+    ctx.textAlign="left";ctx.fillStyle="#fff"});
+  drawChapters(ctx,0);
+  drawSubtitle(ctx,"這是往返北海道多次，最順的一條路線","The smoothest Hokkaido route");
+  drawSnow(ctx,now);
+}
+function drawOutroFrame(ctx,seg,t,now,title,name){
+  const scale=1.02+0.08*t;
+  ctx.drawImage(seg.bg,FW/2-FW*scale/2,FH/2-FH*scale/2,FW*scale,FH*scale);
+  ctx.fillStyle="rgba(4,12,22,.45)";ctx.fillRect(0,0,FW,FH);
+  ctx.textAlign="center";ctx.shadowColor="rgba(0,0,0,.85)";ctx.shadowBlur=22;
+  ctx.fillStyle="#fff";ctx.font="900 54px 'Noto Serif TC',serif";
+  wrapText(ctx,title,FW/2,FH*0.40,FW-80,68);
+  ctx.font="700 26px 'Noto Sans TC',sans-serif";ctx.fillStyle="#7fe3f7";
+  ctx.fillText("這趟冬天的北海道就到這了",FW/2,FH*0.40+96);
+  if(name){ctx.font="400 21px 'Noto Sans TC',sans-serif";ctx.fillStyle="#fff";
+    ctx.fillText(name,FW/2,FH*0.40+150,FW-70)}
+  ctx.shadowBlur=0;
+  drawChapters(ctx,6);
+  drawSnow(ctx,now);
+}
+$("exportStart").onclick=async()=>{
+  if(exporting)return;
+  const scope=segVal.scopeSeg,per=parseFloat(segVal.durSeg),music=segVal.musicSeg==="1";
+  const title=$("filmTitle").value.trim()||"北海道冬季路線";
+  const name=$("filmName").value.trim();
+  state.title=title;state.name=name;saveState();
+  const chosen=scenes.filter(s=>scope==="all"||photos[s.id]);
+  if(!chosen.length){toast("還沒有任何照片，先去填幾站再來製作");return}
+  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){
+    toast("這個瀏覽器不支援在手機上輸出影片，換 Safari／Chrome 最新版試試");return}
+  exporting=true;cancelExport=false;resultBlob=null;
+  $("exportStart").disabled=true;$("exportShare").style.display="none";
+  $("resultVideo").style.display="none";$("exportCanvas").style.display="block";
+  $("exportProg").style.display="block";
+  const ctx=$("exportCanvas").getContext("2d");
+  const segs=[{kind:"intro",dur:3.2,lat:42.95,lng:141.55,zoom:7},
+    ...chosen.map(s=>({kind:"scene",dur:per,scene:s,lat:s.lat,lng:s.lng,zoom:s.zoom})),
+    {kind:"outro",dur:3,lat:42.95,lng:141.55,zoom:7}];
+  const total=segs.reduce((a,s)=>a+s.dur,0);
+  $("exportMsg").textContent="準備地圖畫面中…共 "+chosen.length+" 站，影片約 "+Math.round(total)+" 秒。製作時請保持這個畫面開啟。";
+  async function prep(seg){
+    if(seg.ready)return;seg.ready=true;
+    [seg.bg,seg.img]=await Promise.all([
+      renderBg(seg.lat,seg.lng,seg.zoom),
+      seg.scene?loadImg(photos[seg.scene.id]):Promise.resolve(null)]);
+  }
+  await prep(segs[0]);await prep(segs[1]);
+  const stream=$("exportCanvas").captureStream(30);
+  let stopMusic=null;
+  let audioCtx=null;
+  if(music){try{
+    audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.resume)await audioCtx.resume();
+    const dest=audioCtx.createMediaStreamDestination();
+    dest.stream.getAudioTracks().forEach(tr=>stream.addTrack(tr));
+    stopMusic=startMusicWith(audioCtx,dest);
+  }catch(e){stopMusic=null}}
+  const mime=["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4",
+    "video/webm;codecs=vp9,opus","video/webm"].find(m=>{
+      try{return MediaRecorder.isTypeSupported(m)}catch(e){return false}});
+  if(!mime){$("exportMsg").textContent="這個瀏覽器不支援錄影輸出，換 Safari／Chrome 最新版試試。";
+    exporting=false;$("exportStart").disabled=false;if(stopMusic)stopMusic();return}
+  resultExt=mime.includes("mp4")?"mp4":"webm";
+  const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:6000000});
+  const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  const stopped=new Promise(r=>rec.onstop=r);
+  rec.start(250);
+  const t0=performance.now();let segIdx=0,segStart=0;
+  await new Promise(resolve=>{
+    (function frame(){
+      const now=performance.now(),el=(now-t0)/1000;
+      if(cancelExport||el>=total){resolve();return}
+      while(segIdx<segs.length-1&&el-segStart>=segs[segIdx].dur){
+        segStart+=segs[segIdx].dur;segIdx++;
+        if(segs[segIdx+1])prep(segs[segIdx+1]);
+        if(segs[segIdx+2])prep(segs[segIdx+2]);
+      }
+      const seg=segs[segIdx],t=Math.min(1,(el-segStart)/seg.dur);
+      if(seg.bg){
+        if(seg.kind==="intro")drawIntroFrame(ctx,seg,t,now,title);
+        else if(seg.kind==="outro")drawOutroFrame(ctx,seg,t,now,title,name);
+        else drawSceneFrame(ctx,seg,t,now);
+      }
+      /* soft edge fades between segments */
+      const edge=Math.min(t,1-t);
+      if(edge<0.05){ctx.fillStyle="rgba(0,0,0,"+(0.55*(1-edge/0.05))+")";
+        ctx.fillRect(0,0,FW,FH)}
+      $("exportProgFill").style.width=(el/total*100)+"%";
+      $("exportMsg").textContent="製作中…"+Math.round(el/total*100)+"%（第 "
+        +Math.min(segIdx+1,segs.length)+" / "+segs.length+" 段）請保持畫面開啟";
+      requestAnimationFrame(frame);
+    })();
+  });
+  rec.stop();await stopped;
+  if(stopMusic)stopMusic();
+  exporting=false;$("exportStart").disabled=false;
+  if(cancelExport){$("exportMsg").textContent="已取消製作。";return}
+  resultBlob=new Blob(chunks,{type:mime.split(";")[0]});
+  const url=URL.createObjectURL(resultBlob);
+  const v=$("resultVideo");v.src=url;v.style.display="block";
+  $("exportCanvas").style.display="none";
+  $("exportProgFill").style.width="100%";
+  $("exportMsg").textContent="完成！"+(resultBlob.size/1048576).toFixed(1)+" MB・"+resultExt.toUpperCase()
+    +"。按下方按鈕分享到相簿／社群，或長按影片儲存。";
+  $("exportShare").style.display="";
+  toast("🎬 旅程影片完成！");
+};
+function startMusicWith(AC,dest){
+  const master=AC.createGain();master.gain.value=.9;master.connect(dest);
+  const mon=AC.createGain();mon.gain.value=.3;master.connect(mon);mon.connect(AC.destination);
+  const chords=[[130.8,261.6,329.6,392,493.9],[110,220,261.6,329.6,392],
+    [87.3,174.6,220,261.6,329.6],[98,196,246.9,293.7,392]];
+  let ci=0,stopped=false,timer;
+  (function playChord(){
+    if(stopped)return;
+    const notes=chords[ci%chords.length];ci++;
+    const t0=AC.currentTime+.05;
+    notes.forEach((f,i)=>{
+      const o=AC.createOscillator(),g=AC.createGain();
+      o.type=i===0?"sine":"triangle";o.frequency.value=f;
+      const st=t0+(i===0?0:.22*i);
+      g.gain.setValueAtTime(0,st);
+      g.gain.linearRampToValueAtTime(i===0?.16:.075,st+.04);
+      g.gain.exponentialRampToValueAtTime(.0001,st+2.6);
+      o.connect(g);g.connect(master);o.start(st);o.stop(st+2.7)});
+    timer=setTimeout(playChord,2400);
+  })();
+  return()=>{stopped=true;clearTimeout(timer);
+    try{master.gain.linearRampToValueAtTime(0,AC.currentTime+.4);
+      setTimeout(()=>AC.close(),600)}catch(e){}};
+}
+$("exportShare").onclick=async()=>{
+  if(!resultBlob)return;
+  const file=new File([resultBlob],"hokkaido-winter-route."+resultExt,{type:resultBlob.type});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]}))
+      await navigator.share({files:[file],title:state.title||"北海道冬季路線"});
+    else{
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(resultBlob);a.download=file.name;a.click();
+      toast("影片已下載");
+    }
+  }catch(e){}
+};
+/* ---------- init ---------- */
+(async()=>{
+  try{await idb.open();Object.assign(photos,await idb.getAll())}catch(e){}
+  renderProgress();showIntro(false);
+  if(photoCount()>0)toast("歡迎回來，已填 "+photoCount()+" 張照片，進度 "+doneCount()+" / "+scenes.length);
+})();
+</script>
+</body>
+</html>
